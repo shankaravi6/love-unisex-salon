@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Card, PageHeader, Input, Select, Textarea, Button } from "@/components/ui";
 import { BillSuccess } from "@/components/Invoice";
 import { actions, useSession, useStore } from "@/lib/store";
@@ -8,6 +8,10 @@ import { inr, splitGst } from "@/lib/format";
 import type { Bill, PaymentMode } from "@/lib/types";
 
 const EMPTY = { name: "", mobile: "", address: "" };
+
+// phones show one section at a time; from md up all three are on screen together
+const STEPS = ["Customer", "Services", "Summary"];
+const isPhone = () => window.matchMedia("(width < 48rem)").matches;
 
 export default function BillingPage() {
   const { services, settings } = useStore();
@@ -34,15 +38,42 @@ export default function BillingPage() {
 
   const [busy, setBusy] = useState(false);
 
+  const [step, setStep] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
+  const hideOnMobile = (i: number) => (step === i ? "" : "max-md:hidden");
+
+  function show(i: number) {
+    setStep(i);
+    if (isPhone()) formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
+  /** Errors for each step, in STEPS order */
+  function validate() {
+    const customer: Record<string, string> = {};
+    if (!c.name.trim()) customer.name = "Customer name is required";
+    if (!/^\d{10}$/.test(c.mobile)) customer.mobile = "Enter a 10-digit mobile or WhatsApp number";
+    if (!billBranchId) customer.branch = isAdmin ? "Add a branch first (Branches page)" : "No branch assigned to your account";
+    const service: Record<string, string> = {};
+    if (!chosen.length) service.services = "Select at least one service";
+    return [customer, service];
+  }
+
+  /** Move to a step; going forward stops at the first earlier step that is incomplete */
+  function goTo(target: number) {
+    const all = validate();
+    const bad = all.findIndex((e, i) => i < target && Object.keys(e).length > 0);
+    setErrors(bad < 0 ? {} : all[bad]);
+    show(bad < 0 ? target : bad);
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const err: Record<string, string> = {};
-    if (!c.name.trim()) err.name = "Customer name is required";
-    if (!/^\d{10}$/.test(c.mobile)) err.mobile = "Enter a 10-digit mobile or WhatsApp number";
-    if (!billBranchId) err.branch = isAdmin ? "Add a branch first (Branches page)" : "No branch assigned to your account";
-    if (!chosen.length) err.services = "Select at least one service";
+    // Enter / the keyboard's "Go" key on an earlier step means "next", not "save"
+    if (step < STEPS.length - 1 && isPhone()) return goTo(step + 1);
+    const all = validate();
+    const err: Record<string, string> = Object.assign({}, ...all);
     setErrors(err);
-    if (Object.keys(err).length) return;
+    if (Object.keys(err).length) return show(all.findIndex((x) => Object.keys(x).length > 0));
 
     setBusy(true);
     let bill: Bill;
@@ -62,14 +93,33 @@ export default function BillingPage() {
     setC(EMPTY);
     setSelected([]);
     setMode(null);
+    setStep(0);
   }
 
   return (
     <>
       <PageHeader title="New Bill" subtitle="Enter customer details, tick the services and the bill is calculated for you." />
-      <form onSubmit={submit} className="grid gap-6 xl:grid-cols-[1fr_22rem]">
-        <div className="space-y-6">
-          <Card>
+      <form ref={formRef} onSubmit={submit} className="grid scroll-mt-4 gap-6 xl:grid-cols-[1fr_22rem]">
+        <ol className="flex items-center gap-2 md:hidden">
+          {STEPS.map((label, i) => (
+            <li key={label} className={`flex items-center gap-2 ${i ? "flex-1" : ""}`}>
+              {i > 0 && <span className={`h-px flex-1 ${i <= step ? "bg-gold" : "bg-line"}`} />}
+              <button type="button" onClick={() => goTo(i)} aria-current={i === step ? "step" : undefined} className="flex items-center gap-1.5 text-xs">
+                <span
+                  className={`flex h-7 w-7 items-center justify-center rounded-full border font-semibold ${
+                    i === step ? "border-gold bg-gold text-on-accent" : i < step ? "border-gold bg-gold/10 text-gold-light" : "border-line text-muted"
+                  }`}
+                >
+                  {i < step ? "✓" : i + 1}
+                </span>
+                <span className={i === step ? "font-medium text-gold-light" : "text-muted"}>{label}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+
+        <div className={`space-y-6 ${step === 2 ? "max-md:hidden" : ""}`}>
+          <Card className={hideOnMobile(0)}>
             <h2 className="mb-4 font-medium text-gold-light">Customer details</h2>
             <div className="mb-4">
               {isAdmin ? (
@@ -111,7 +161,7 @@ export default function BillingPage() {
             </div>
           </Card>
 
-          <Card>
+          <Card className={hideOnMobile(1)}>
             <div className="mb-4 flex items-center justify-between">
               <h2 className="font-medium text-gold-light">Services</h2>
               {errors.services && <span className="text-xs text-red-400">{errors.services}</span>}
@@ -142,7 +192,7 @@ export default function BillingPage() {
           </Card>
         </div>
 
-        <Card className="h-fit xl:sticky xl:top-8">
+        <Card className={`h-fit xl:sticky xl:top-8 ${hideOnMobile(2)}`}>
           <h2 className="mb-4 font-medium text-gold-light">Bill summary</h2>
           {chosen.length === 0 ? (
             <p className="text-sm text-muted">No services selected.</p>
@@ -179,6 +229,20 @@ export default function BillingPage() {
             {busy ? "Saving…" : "Generate bill"}
           </Button>
         </Card>
+
+        {/* stays at the bottom of the screen so a long service list never hides it */}
+        <div className="sticky bottom-0 z-20 -mx-4 -mb-4 flex gap-3 border-t border-line bg-bg/90 px-4 py-3 backdrop-blur md:hidden">
+          {step > 0 && (
+            <Button type="button" variant="ghost" className="flex-1" onClick={() => show(step - 1)}>
+              Back
+            </Button>
+          )}
+          {step < STEPS.length - 1 && (
+            <Button key="next" type="button" className="flex-1" onClick={() => goTo(step + 1)}>
+              Next
+            </Button>
+          )}
+        </div>
       </form>
       {saved && <BillSuccess key={saved.id} bill={saved} onClose={() => setSaved(null)} />}
     </>
