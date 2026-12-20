@@ -41,11 +41,21 @@ export const POST = handle(async (req) => {
   const subtotal = items.reduce((a, b) => a + b.price, 0);
   const gst = Math.round(subtotal * gstRate) / 100;
 
-  // atomic per-branch counter, so two counters billing at once never share a number
+  // one series per branch and code: a new code starts at 0001, a code used before carries on
+  const counterId = `invoice:${branchId}:${branch.code}`;
+  if (!(await db.counters.findOne({ _id: counterId }))) {
+    // never start below a number this branch has already issued with this code
+    const used = await db.bills
+      .find({ branchId, invoiceNo: { $regex: `^${branch.code}-` } }, { projection: { invoiceNo: 1 } })
+      .toArray();
+    const last = used.reduce((max, b) => Math.max(max, Number(b.invoiceNo.split("-")[1])), 0);
+    await db.counters.updateOne({ _id: counterId }, { $setOnInsert: { seq: last } }, { upsert: true });
+  }
+  // atomic, so two counters billing at once never share a number
   const counter = await db.counters.findOneAndUpdate(
-    { _id: `invoice:${branchId}` },
+    { _id: counterId },
     { $inc: { seq: 1 } },
-    { upsert: true, returnDocument: "after" },
+    { returnDocument: "after" },
   );
 
   const bill = {

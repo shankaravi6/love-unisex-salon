@@ -57,6 +57,16 @@ async function setup(db: Db) {
     await bills.updateOne({ _id: b._id, shareToken: { $exists: false } }, { $set: { shareToken: newShareToken() } });
   }
 
+  // invoice counters used to be per branch only; move each one under the branch's current code,
+  // so numbers of deleted bills are not issued again
+  const counters = db.collection<{ _id: string; seq: number }>("counters");
+  for (const old of await counters.find({ _id: { $regex: "^invoice:[^:]+$" } }).toArray()) {
+    const branchId = old._id.slice("invoice:".length);
+    const branch = await db.collection<BranchDoc>("branches").findOne({ _id: branchId });
+    if (branch) await counters.updateOne({ _id: `${old._id}:${branch.code}` }, { $max: { seq: old.seq } }, { upsert: true });
+    await counters.deleteOne({ _id: old._id });
+  }
+
   const users = db.collection<UserDoc>("users");
   if ((await users.countDocuments()) === 0) {
     await users.updateOne(
