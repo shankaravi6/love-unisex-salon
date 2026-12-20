@@ -1,26 +1,163 @@
 @import "tailwindcss";
 
+/* Theme colours sampled from the salon photo: muted wood brown on dark chocolate */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #16110e;
+  --surface: #1f1814;
+  --surface-2: #2a211b;
+  --line: #41352c;
+  --gold: #9c7a56;
+  --gold-light: #c2a583;
+  --gold-dark: #6b5238;
+  --ink: #efe7dc;
+  --muted: #a89b8d;
+  --on-accent: #1a130e;
+  --btn-from: #d2b995;
+  --btn-via: #c2a583;
+  --btn-to: #8f7050;
+  --grad-1: #dcc7a8;
+  --grad-2: #c2a583;
+  --grad-3: #8a6b49;
+  --card-shadow: 0 8px 24px -16px rgba(0, 0, 0, 0.7);
+  color-scheme: dark;
+}
+
+/* Light theme: warm ivory paper with deep wood-brown accents */
+:root[data-theme="light"] {
+  --bg: #f3ece2;
+  --surface: #fffaf3;
+  --surface-2: #f1e8db;
+  --line: #ddd0be;
+  --gold: #8a6a45;
+  --gold-light: #6b4a2b;
+  --gold-dark: #b39373;
+  --ink: #2a201a;
+  --muted: #7b6b5b;
+  --on-accent: #fffaf3;
+  --btn-from: #9c7a56;
+  --btn-via: #835f3c;
+  --btn-to: #5e4129;
+  --grad-1: #9c7a56;
+  --grad-2: #6b4a2b;
+  --grad-3: #42291a;
+  --card-shadow: 0 1px 2px rgba(66, 41, 26, 0.05), 0 4px 14px -8px rgba(66, 41, 26, 0.14);
+  color-scheme: light;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-gold: var(--gold);
+  --color-gold-light: var(--gold-light);
+  --color-gold-dark: var(--gold-dark);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-on-accent: var(--on-accent);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-display: var(--font-royal), var(--font-cinzel), Georgia, serif;
+  --font-serif: var(--font-cormorant), Georgia, serif;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(156, 122, 86, 0.14), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+  color: var(--ink);
+}
+
+/* Royal typography */
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+}
+
+.text-gold-gradient-static {
+  background: linear-gradient(180deg, #dcc7a8 0%, #c2a583 45%, #8a6b49 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.btn-primary {
+  background: linear-gradient(180deg, var(--btn-from), var(--btn-via), var(--btn-to));
+  color: var(--on-accent);
+  box-shadow: 0 4px 16px -4px rgba(156, 122, 86, 0.55);
+}
+
+.text-gold-gradient {
+  background: linear-gradient(180deg, var(--grad-1) 0%, var(--grad-2) 45%, var(--grad-3) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Honeycomb pattern echoing the hexagon ceiling lights */
+.bg-hex {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='98' viewBox='0 0 56 98'%3E%3Cpath d='M28 2l26 15v30L28 62 2 47V17zM28 62v34M2 47L-24 62M54 47l26 15' fill='none' stroke='%239c7a56' stroke-opacity='.09' stroke-width='1'/%3E%3C/svg%3E");
+}
+
+/* Ornamental divider */
+.ornament {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--gold);
+}
+.ornament::before,
+.ornament::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, transparent, var(--gold-dark), transparent);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 8px;
+}
+
+@media print {
+  @page {
+    margin: 0; /* also removes the browser's date / URL header and footer */
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .no-print {
+    display: none !important;
+  }
+  /* drop everything that is not the bill or one of its parents */
+  body:has(.print-area) *:not(:has(.print-area)):not(.print-area):not(.print-area *) {
+    display: none !important;
+  }
+  body:has(.print-area),
+  body :has(.print-area) {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+  .print-area {
+    box-shadow: none !important;
+  }
 }

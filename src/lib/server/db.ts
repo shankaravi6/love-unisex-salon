@@ -1,0 +1,90 @@
+import { MongoClient, type Db } from "mongodb";
+import { DEFAULT_SETTINGS } from "../defaults";
+import type { Bill, Branch, Expense, Role, Service, Settings } from "../types";
+import { hashPassword } from "./password";
+
+/** Documents use our own string ids as _id. */
+type Doc<T extends { id: string }> = Omit<T, "id"> & { _id: string };
+
+export type UserDoc = {
+  _id: string;
+  userId: string;
+  userIdLower: string;
+  passwordHash: string;
+  name: string;
+  role: Role;
+  branchId: string | null;
+};
+export type SessionDoc = { _id: string; userId: string; expiresAt: Date };
+export type BranchDoc = Doc<Branch>;
+export type ServiceDoc = Doc<Service>;
+export type BillDoc = Doc<Bill>;
+export type ExpenseDoc = Doc<Expense>;
+
+const DB_NAME = process.env.MONGO_DB ?? "love_unisex_salon";
+
+// kept on globalThis so dev hot-reloads reuse one connection
+const cache = globalThis as unknown as { salonDb?: Promise<Db> };
+
+async function connect(): Promise<Db> {
+  const url = process.env.MONGO_URL;
+  if (!url) throw new Error("MONGO_URL is missing in .env");
+  const client = await new MongoClient(url, { serverSelectionTimeoutMS: 10000 }).connect();
+  const db = client.db(DB_NAME);
+  await setup(db);
+  return db;
+}
+
+/** Indexes, default settings and the first admin account. Safe to run repeatedly. */
+async function setup(db: Db) {
+  await Promise.all([
+    db.collection("users").createIndex({ userIdLower: 1 }, { unique: true }),
+    db.collection("sessions").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db.collection("branches").createIndex({ code: 1 }, { unique: true }),
+    db.collection("bills").createIndex({ branchId: 1, invoiceNo: 1 }, { unique: true }),
+    db.collection("bills").createIndex({ branchId: 1, date: -1 }),
+    db.collection("expenses").createIndex({ branchId: 1, date: -1 }),
+  ]);
+  await db
+    .collection<Settings & { _id: string }>("settings")
+    .updateOne({ _id: "app" }, { $setOnInsert: DEFAULT_SETTINGS }, { upsert: true });
+
+  const users = db.collection<UserDoc>("users");
+  if ((await users.countDocuments()) === 0) {
+    await users.updateOne(
+      { userIdLower: "admin" },
+      {
+        $setOnInsert: {
+          _id: "u-admin",
+          userId: "admin",
+          passwordHash: await hashPassword(process.env.ADMIN_PASSWORD ?? "love$001"),
+          name: "Owner",
+          role: "admin",
+          branchId: null,
+        },
+      },
+      { upsert: true },
+    );
+  }
+}
+
+export async function getDb() {
+  cache.salonDb ??= connect().catch((e) => {
+    cache.salonDb = undefined; // retry on the next request
+    throw e;
+  });
+  const db = await cache.salonDb;
+  return {
+    users: db.collection<UserDoc>("users"),
+    sessions: db.collection<SessionDoc>("sessions"),
+    branches: db.collection<BranchDoc>("branches"),
+    services: db.collection<ServiceDoc>("services"),
+    bills: db.collection<BillDoc>("bills"),
+    expenses: db.collection<ExpenseDoc>("expenses"),
+    settings: db.collection<Settings & { _id: string }>("settings"),
+    counters: db.collection<{ _id: string; seq: number }>("counters"),
+  };
+}
+
+/** Mongo document -> app object */
+export const out = <T extends { _id: string }>({ _id, ...rest }: T) => ({ id: _id, ...rest });
