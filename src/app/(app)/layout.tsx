@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Sidebar, STAFF_PATHS } from "@/components/Sidebar";
 import { TopBar } from "@/components/TopBar";
@@ -11,6 +11,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { loaded, error } = useData();
   const { user, isAdmin } = useSession();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   // staff may only open billing + bill history
   const forbidden = !!user && !isAdmin && !STAFF_PATHS.some((p) => pathname.startsWith(p));
@@ -27,7 +28,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <Sidebar />
+      <Sidebar menuOpen={menuOpen} onMenu={setMenuOpen} />
       <div className="min-w-0 flex-1">
         <TopBar />
         <main className="p-4 md:p-8">{children}</main>
