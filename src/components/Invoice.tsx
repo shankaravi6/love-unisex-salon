@@ -218,11 +218,10 @@ export function InvoiceModal({ bill, onClose }: { bill: Bill; onClose: () => voi
 }
 
 export function WhatsAppButton({ bill, className = "" }: { bill: Bill; className?: string }) {
-  const { branches, settings } = useStore();
-  const branch = branches.find((b) => b.id === bill.branchId);
+  const { settings } = useStore();
   return (
     <a
-      href={whatsappBillLink(bill, settings.template, branch)}
+      href={whatsappBillLink(bill, settings.template)}
       target="_blank"
       rel="noopener noreferrer"
       className={`rounded-xl bg-[#1f7a4d] px-5 py-2.5 text-center text-sm font-semibold text-white transition hover:brightness-110 ${className}`}

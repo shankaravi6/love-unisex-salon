@@ -54,6 +54,8 @@ export type Bill = {
   gstRate?: number;
   total: number;
   paymentMode: PaymentMode;
+  /** secret part of the customer's public bill link */
+  shareToken?: string;
   /** who handled the bill. A copy, so history survives if the user is edited or deleted */
   attendedBy?: { id: string; name: string; role: Role };
 };

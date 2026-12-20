@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { newShareToken } from "@/lib/server/share";
 import { getDb, out } from "@/lib/server/db";
 import { HttpError, body, handle, oneOf, requireUser, text } from "@/lib/server/http";
 
@@ -60,6 +61,7 @@ export const POST = handle(async (req) => {
     total: subtotal + gst,
     paymentMode,
     attendedBy: { id: me._id, name: me.name, role: me.role },
+    shareToken: newShareToken(),
   };
   await db.bills.insertOne(bill);
   return out(bill);

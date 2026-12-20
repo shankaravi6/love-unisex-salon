@@ -2,6 +2,7 @@ import { MongoClient, type Db } from "mongodb";
 import { DEFAULT_SETTINGS } from "../defaults";
 import type { Bill, Branch, Expense, Role, Service, Settings } from "../types";
 import { hashPassword } from "./password";
+import { newShareToken } from "./share";
 
 /** Documents use our own string ids as _id. */
 type Doc<T extends { id: string }> = Omit<T, "id"> & { _id: string };
@@ -44,10 +45,17 @@ async function setup(db: Db) {
     db.collection("bills").createIndex({ branchId: 1, invoiceNo: 1 }, { unique: true }),
     db.collection("bills").createIndex({ branchId: 1, date: -1 }),
     db.collection("expenses").createIndex({ branchId: 1, date: -1 }),
+    db.collection("bills").createIndex({ shareToken: 1 }, { unique: true, sparse: true }),
   ]);
   await db
     .collection<Settings & { _id: string }>("settings")
     .updateOne({ _id: "app" }, { $setOnInsert: DEFAULT_SETTINGS }, { upsert: true });
+
+  // bills made before public links existed get a token too
+  const bills = db.collection<BillDoc>("bills");
+  for (const b of await bills.find({ shareToken: { $exists: false } }, { projection: { _id: 1 } }).toArray()) {
+    await bills.updateOne({ _id: b._id, shareToken: { $exists: false } }, { $set: { shareToken: newShareToken() } });
+  }
 
   const users = db.collection<UserDoc>("users");
   if ((await users.countDocuments()) === 0) {
