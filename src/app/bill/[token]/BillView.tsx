@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BillReceipt } from "@/components/Invoice";
+import { downloadBillPdf } from "@/lib/pdf";
 import type { Bill, BillTemplate, Branch } from "@/lib/types";
 
 /** A4 width in CSS pixels. The bill is always laid out at this size, then scaled to the screen. */
@@ -29,20 +30,7 @@ export function BillView({ bill, branch, template }: { bill: Bill; branch?: Bran
     setBusy(true);
     setError("");
     try {
-      const [{ toJpeg }, { jsPDF }] = await Promise.all([import("html-to-image"), import("jspdf")]);
-      const node = sheet.current!.querySelector<HTMLElement>(".print-area")!;
-      const options = { pixelRatio: 2, quality: 0.95, backgroundColor: "#ffffff", style: { boxShadow: "none", margin: "0" } };
-      await toJpeg(node, options); // Safari can miss fonts on the first pass
-      const image = await toJpeg(node, options);
-
-      const pdf = new jsPDF({ unit: "mm", format: "a4" });
-      const height = (node.offsetHeight / node.offsetWidth) * 210;
-      // a long bill continues on the next page; 1mm tolerance avoids a blank one from rounding
-      for (let top = 0; top < height - 1; top += 297) {
-        if (top) pdf.addPage();
-        pdf.addImage(image, "JPEG", 0, -top, 210, height);
-      }
-      pdf.save(`${bill.invoiceNo}.pdf`);
+      await downloadBillPdf(sheet.current!, bill.invoiceNo);
     } catch {
       setError("Could not create the PDF. Please try again.");
     } finally {

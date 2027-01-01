@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { fmtDate, fmtDateTime, inr, splitGst } from "@/lib/format";
+import { useRef, useState } from "react";
+import { downloadBillPdf } from "@/lib/pdf";
+import { fmtDate, fmtDateTime, fmtTime, inr, splitGst } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import type { Bill, BillTemplate, Branch } from "@/lib/types";
 import { Crown } from "./Crown";
@@ -27,6 +28,7 @@ function A4Invoice({ bill, branch, template: t }: Props) {
   const label = "text-[0.8em] font-bold uppercase tracking-wider text-[#8a6a45]";
   const meta = [
     ["Issue date", fmtDate(bill.date)],
+    ["Issue time", fmtTime(bill.date)],
     ...(t.showPaymentMode ? [["Payment mode", bill.paymentMode]] : []),
     ...(t.showAttendedBy && bill.attendedBy ? [["Attended by", bill.attendedBy.name]] : []),
   ];
@@ -203,14 +205,36 @@ function ThermalReceipt({ bill, branch, template: t }: Props) {
 export function InvoiceModal({ bill, onClose }: { bill: Bill; onClose: () => void }) {
   const { branches, settings } = useStore();
   const branch = branches.find((b) => b.id === bill.branchId);
+  const sheet = useRef<HTMLDivElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function download() {
+    setBusy(true);
+    setError("");
+    try {
+      await downloadBillPdf(sheet.current!, bill.invoiceNo, settings.template.paperSize);
+    } catch {
+      setError("Could not create the PDF. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <Modal onClose={onClose} wide>
-      <BillReceipt bill={bill} branch={branch} template={settings.template} />
-      <div className="no-print mt-6 flex justify-end gap-3">
+      <div ref={sheet}>
+        <BillReceipt bill={bill} branch={branch} template={settings.template} />
+      </div>
+      {error && <p className="no-print mt-3 text-right text-xs text-red-500">{error}</p>}
+      <div className="no-print mt-6 flex flex-wrap justify-end gap-3">
         <Button variant="ghost" onClick={onClose}>
           Close
         </Button>
         <WhatsAppButton bill={bill} />
+        <Button variant="ghost" onClick={download} disabled={busy}>
+          {busy ? "Preparing…" : "Download PDF"}
+        </Button>
         <Button onClick={() => window.print()}>Print</Button>
       </div>
     </Modal>
